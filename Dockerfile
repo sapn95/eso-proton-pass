@@ -1,6 +1,6 @@
 # eso-proton-pass: node plus the pass-cli binary, nothing else.
 # Pinned by digest; Dependabot moves the digest along with the tag.
-FROM node:26-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
+FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
 
 # pass-cli is published as one binary per architecture. Its checksums are
 # written down here rather than fetched next to the binary: a .sha256 from the
