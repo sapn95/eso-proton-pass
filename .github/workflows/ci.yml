@@ -25,8 +25,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The floor package.json claims, and the release the image ships.
-        node: ["22", "24"]
+        # The floor package.json claims, the release line in between, and
+        # the one the image ships: the last entry follows the FROM line of
+        # the Dockerfile.
+        node: ["22", "24", "26"]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -87,7 +89,13 @@ jobs:
       - name: the binary and the server start
         run: |
           docker run --rm --entrypoint pass-cli eso-proton-pass:ci --version
-          docker run --rm eso-proton-pass:ci 2>&1 | grep -q "BRIDGE_TOKEN (or BRIDGE_TOKEN_FILE) must hold"
+          # Without a token the server names what is missing and ends with a
+          # status of its own, so only its words are judged. They are read
+          # from a variable and not from a pipe: grep -q leaves at its first
+          # match, and what that does to the writer is a race.
+          out="$(docker run --rm eso-proton-pass:ci 2>&1 || true)"
+          grep -q "BRIDGE_TOKEN (or BRIDGE_TOKEN_FILE) must hold" <<<"$out" \
+            || { echo "unexpected start-up output: $out"; exit 1; }
 
   workflows:
     name: lint workflows
