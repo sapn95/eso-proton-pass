@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { getEventListeners } from 'node:events';
 import { keepLoggedIn } from '../src/keepalive.mjs';
 
 /** A stand-in client whose login fails `failures` times and whose session can be dropped. */
@@ -53,4 +54,20 @@ test('the default pause ends early when the signal fires', async () => {
   setTimeout(() => stop.abort(), 50);
   await keepLoggedIn(pass, { log: () => {}, signal: stop.signal, checkMs: 60_000 });
   assert.ok(Date.now() - started < 5000);
+});
+
+test('a pause that ran out leaves no listener on the signal', async () => {
+  // The loop reads `ready` once a round, which is how the test counts rounds
+  // without depending on how fast the machine is.
+  let rounds = 0;
+  const pass = { get ready() { rounds += 1; return true; }, login: async () => {} };
+  const stop = new AbortController();
+  const loop = keepLoggedIn(pass, { log: () => {}, signal: stop.signal, checkMs: 1 });
+  while (rounds < 50) await new Promise(resolve => setTimeout(resolve, 5));
+  // One signal lives as long as the process, and a round is 30 seconds: a
+  // listener left behind by every pause adds up to megabytes within days.
+  const left = getEventListeners(stop.signal, 'abort').length;
+  stop.abort();
+  await loop;
+  assert.ok(left <= 1, `${left} abort listeners on the signal after ${rounds} rounds`);
 });
