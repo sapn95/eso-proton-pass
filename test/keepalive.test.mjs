@@ -63,11 +63,14 @@ test('a pause that ran out leaves no listener on the signal', async () => {
   const pass = { get ready() { rounds += 1; return true; }, login: async () => {} };
   const stop = new AbortController();
   const loop = keepLoggedIn(pass, { log: () => {}, signal: stop.signal, checkMs: 1 });
-  while (rounds < 50) await new Promise(resolve => setTimeout(resolve, 5));
+  // At most ten seconds, so that a loop that stopped early fails here by name
+  // and does not hang the whole run.
+  for (let i = 0; rounds < 50 && i < 2000; i += 1) await new Promise(resolve => setTimeout(resolve, 5));
   // One signal lives as long as the process, and a round is 30 seconds: a
   // listener left behind by every pause adds up to megabytes within days.
   const left = getEventListeners(stop.signal, 'abort').length;
   stop.abort();
   await loop;
+  assert.ok(rounds >= 50, `the loop stopped after ${rounds} rounds`);
   assert.ok(left <= 1, `${left} abort listeners on the signal after ${rounds} rounds`);
 });
