@@ -2,6 +2,11 @@
 # with a provenance attestation. GITHUB_TOKEN may push to this repository's
 # own package, so there is no token to store.
 #
+# Nothing is pushed before the gate has passed on this commit and both images
+# have been started. `ci` cannot stand in for that: the tag arrives in the
+# same push as `main`, so `ci` only starts at that moment, and it builds and
+# starts amd64 alone.
+#
 # Release with: npm version patch && git push --follow-tags
 name: release
 
@@ -37,9 +42,37 @@ jobs:
           pkg="$(node -p 'require("./package.json").version')"
           test "$tag" = "$pkg" || { echo "tag $tag != package.json $pkg"; exit 1; }
 
-  image:
-    name: build and push
+  gate:
+    name: gate
     needs: guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # The tests run on the Node release the image is built from, read from
+      # the Dockerfile so that the two cannot drift apart.
+      - name: the Node release the image ships
+        id: node
+        run: |
+          major="$(sed -n 's/^FROM node:\([0-9][0-9]*\).*/\1/p' Dockerfile)"
+          test -n "$major" || { echo "no Node release in the Dockerfile's FROM line"; exit 1; }
+          echo "major=$major" >> "$GITHUB_OUTPUT"
+      # No npm cache here: what a release is built from comes from the
+      # registry and the lockfile, not from a cache another run has filled.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ steps.node.outputs.major }}
+          package-manager-cache: false
+      - name: install
+        run: npm ci --ignore-scripts
+      - name: lint, hygiene, tests with the coverage floor
+        run: npm run gate
+
+  image:
+    name: build, start and push
+    needs: [guard, gate]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -53,6 +86,39 @@ jobs:
           persist-credentials: false
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
+      # Each architecture is first built into the local daemon and started,
+      # arm64 (the one a Raspberry Pi runs) under qemu. A build for two
+      # platforms cannot be loaded, hence one build each. The push further
+      # down takes the same layers from the builder's cache.
+      - name: build amd64 to start it
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: eso-proton-pass:amd64
+          cache-from: type=gha
+      - name: build arm64 to start it
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/arm64
+          push: false
+          load: true
+          tags: eso-proton-pass:arm64
+          cache-from: type=gha
+      - name: the binary and the server start on both
+        run: |
+          for arch in amd64 arm64; do
+            echo "linux/$arch"
+            docker run --rm --platform "linux/$arch" --entrypoint pass-cli "eso-proton-pass:$arch" --version
+            # Without a token the server names what is missing and ends with
+            # a status of its own, so only its words are judged.
+            out="$(docker run --rm --platform "linux/$arch" "eso-proton-pass:$arch" 2>&1 || true)"
+            grep -q "BRIDGE_TOKEN (or BRIDGE_TOKEN_FILE) must hold" <<<"$out" \
+              || { echo "unexpected start-up output: $out"; exit 1; }
+          done
       - uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
