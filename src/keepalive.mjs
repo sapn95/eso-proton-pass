@@ -6,11 +6,21 @@
 // and no request ever arrives to trigger the next login. This loop is what
 // makes the pod come back on its own.
 
-/** Waits `ms`, or less if `signal` fires. */
+/**
+ * Waits `ms`, or less if `signal` fires. Whichever ends the wait takes the
+ * other one away: the loop below calls this every round with the one signal
+ * of the process, and a listener left on it for every pause that ran out is
+ * memory that never comes back.
+ */
 function pause(ms, signal) {
   return new Promise(resolve => {
-    const t = setTimeout(resolve, ms);
-    signal?.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true });
+    const done = () => {
+      clearTimeout(t);
+      signal?.removeEventListener('abort', done);
+      resolve();
+    };
+    const t = setTimeout(done, ms);
+    signal?.addEventListener('abort', done, { once: true });
   });
 }
 
