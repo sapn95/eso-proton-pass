@@ -51,7 +51,7 @@ runs; `GET /readyz` only once a login to Proton has worked.
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `PROTON_PASS_PERSONAL_ACCESS_TOKEN_FILE` | required, or the variable without `_FILE` | read at each login and handed to `pass-cli login` only |
-| `BRIDGE_TOKEN_FILE` | required, or the variable without `_FILE` | at least 32 characters; surrounding whitespace is dropped |
+| `BRIDGE_TOKEN_FILE` | required, or the variable without `_FILE` | at least 32 characters; surrounding whitespace is dropped; read once, when the bridge starts |
 | `PROTON_PASS_SESSION_DIR` | `/session` in the image | absolute; the bridge removes `<dir>/.session` before each login |
 | `VAULT_PREFIX` | `k8s-` | vault name = prefix + namespace |
 | `DEFAULT_FIELD` | `value` | field read when an ExternalSecret names no `property` |
@@ -91,6 +91,17 @@ runs; `GET /readyz` only once a login to Proton has worked.
    [`example-externalsecret.yaml`](deploy/kubernetes/example-externalsecret.yaml).
 
 A new namespace later needs only its vault and one more `access grant`.
+
+Changing the two Secrets later is not the same for both. The Proton token is
+read again at every login, so a new `eso-proton-pass-pat` is picked up by
+itself. The bearer token is read once, when the bridge starts, while ESO reads
+it at every request: after a change of `eso-proton-pass-token` ESO sends the
+new value with its next read, and gets a 401 every time until the bridge is
+restarted.
+
+```sh
+kubectl -n external-secrets rollout restart deployment/eso-proton-pass
+```
 
 Two things to know about the isolation:
 

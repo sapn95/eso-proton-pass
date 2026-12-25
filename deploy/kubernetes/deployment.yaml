@@ -32,7 +32,9 @@ spec:
               containerPort: 8080
           # Files rather than variables: a variable sits in
           # /proc/<pid>/environ for the life of the process, and every child
-          # of it can read that. The bridge reads the files when it needs them.
+          # of it can read that. The bridge reads the Proton token again at
+          # every login, and the bearer token once, when it starts: after a
+          # change of that Secret, restart the Deployment.
           env:
             - name: PROTON_PASS_PERSONAL_ACCESS_TOKEN_FILE
               value: /secrets/pat/pat
