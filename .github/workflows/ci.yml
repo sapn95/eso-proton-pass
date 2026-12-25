@@ -26,8 +26,9 @@ jobs:
       fail-fast: false
       matrix:
         # The floor package.json claims, the release line in between, and
-        # the one the image ships: the last entry follows the FROM line of
-        # the Dockerfile.
+        # the one the image ships. Dependabot moves the FROM line of the
+        # Dockerfile and not this list: when that line goes to another
+        # major, the last entry here has to be moved by hand.
         node: ["22", "24", "26"]
     steps:
       - uses: actions/checkout@v7
