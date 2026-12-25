@@ -96,7 +96,8 @@ Changing the two Secrets later is not the same for both. The Proton token is
 read again at every login, so a new `eso-proton-pass-pat` is picked up by
 itself. The bearer token is read once, when the bridge starts, while ESO reads
 it at every request: after a change of `eso-proton-pass-token` ESO sends the
-new value at once and gets a 401 for every read until the bridge is restarted.
+new value with its next read, and gets a 401 every time until the bridge is
+restarted.
 
 ```sh
 kubectl -n external-secrets rollout restart deployment/eso-proton-pass
